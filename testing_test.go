@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/schedule"
 
 	easybackups "github.com/jonaaix/laravel-go-easy-backups"
 )
@@ -54,11 +55,18 @@ func newApp(t *testing.T, listeners ...laravel.Listener) testApp {
 
 func newAppWith(t *testing.T, databaseURL string, listeners ...laravel.Listener) testApp {
 	t.Helper()
+
+	return newAppIn(t, "production", databaseURL, nil, listeners...)
+}
+
+func newAppIn(t *testing.T, environment, databaseURL string, define func(ctx context.Context, s *schedule.Schedule), listeners ...laravel.Listener) testApp {
+	t.Helper()
 	log := &strings.Builder{}
 	options := laravel.Options{
 		Drivers:   []db.Driver{mysql.Driver, postgres.Driver, sqlite.Driver},
 		Packages:  []laravel.Package{easybackups.New()},
 		Listeners: listeners,
+		Schedule:  define,
 		Configure: func(cfg *config.Config, _ *config.Env) {
 			cfg.Filesystems.Disks["backup"] = config.LocalDisk{Root: "storage/backup"}
 		},
@@ -67,7 +75,7 @@ func newAppWith(t *testing.T, databaseURL string, listeners ...laravel.Listener)
 		},
 	}
 	client := laraveltest.New(t, options,
-		laraveltest.Env(map[string]string{"APP_ENV": "production", "DATABASE_URL": databaseURL}),
+		laraveltest.Env(map[string]string{"APP_ENV": environment, "DATABASE_URL": databaseURL}),
 		laraveltest.FakeDisk("local", "backup"),
 	)
 
