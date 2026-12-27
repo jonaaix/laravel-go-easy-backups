@@ -35,10 +35,10 @@ func TestSkipsStructureOfTablesWithoutRows(t *testing.T) {
 	if len(dumps) != 2 {
 		t.Fatalf("got %d dumps", len(dumps))
 	}
-	if rows := strings.Join(dumps[0], " "); !strings.HasSuffix(rows, "--ignore-table=shop.cache --ignore-table=shop.logs -- shop") {
+	if rows := strings.Join(dumps[1], " "); !strings.HasSuffix(rows, "--ignore-table=shop.cache --ignore-table=shop.logs -- shop") {
 		t.Errorf("unexpected arguments: %s", rows)
 	}
-	if structure := strings.Join(dumps[1], " "); !strings.HasSuffix(structure, "--no-data --no-tablespaces -- shop logs") {
+	if structure := strings.Join(dumps[0], " "); !strings.HasSuffix(structure, "--no-data --no-tablespaces -- shop logs") {
 		t.Errorf("unexpected arguments: %s", structure)
 	}
 }

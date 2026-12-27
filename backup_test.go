@@ -142,7 +142,7 @@ func TestReportsAFailedBackupWithoutCredentials(t *testing.T) {
 
 		return nil
 	})
-	address := createDatabase(t)
+	address := mariadb.createDatabase(t)
 	app := newAppWith(t, strings.Replace(address, "/easy_backups_test_", "/easy_backups_missing_", 1), listener)
 	app.age(t, "local", path.Join(localDirectory, "old.sql"), 99)
 
@@ -187,27 +187,41 @@ func TestReportsAnUnknownDatabase(t *testing.T) {
 }
 
 func TestHidesCredentialsFromTheProcessList(t *testing.T) {
-	record := filepath.Join(t.TempDir(), "calls")
-	recordCalls(t, record, "mariadb-dump", "mariadb", "sh")
-	app := newApp(t)
-	app.seed(t)
+	for _, test := range []struct {
+		engine   engine
+		programs []string
+	}{
+		{mariadb, []string{"mariadb-dump", "mariadb"}},
+		{mysqlEight, []string{"mysqldump", "mysql"}},
+		{pgsql, []string{"pg_dump", "psql"}},
+	} {
+		t.Run(test.engine.name, func(t *testing.T) {
+			address := test.engine.createDatabase(t)
+			record := filepath.Join(t.TempDir(), "calls")
+			recordCalls(t, record, append(test.programs, "sh")...)
+			app := newAppWith(t, address)
 
-	app.Command("easy-backups:db:create").AssertSuccessful()
-	app.Command("easy-backups:db:restore --force").AssertSuccessful()
+			app.Command("easy-backups:db:create").AssertSuccessful()
+			app.Command("easy-backups:db:restore --force").AssertSuccessful()
 
-	calls, err := os.ReadFile(record)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(calls), "mariadb-dump") || !strings.Contains(string(calls), "--database=") {
-		t.Fatalf("the programs weren't recorded: %s", calls)
-	}
-	requireNoCredentials(t, "process list", string(calls))
-	requireNoCredentials(t, "log", app.log.String())
-	for _, option := range regexp.MustCompile(`--defaults-extra-file=(\S+)`).FindAllStringSubmatch(string(calls), -1) {
-		if _, err := os.Stat(option[1]); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("the credentials file %s is left", option[1])
-		}
+			recorded, err := os.ReadFile(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := string(recorded)
+			for _, program := range test.programs {
+				if !strings.Contains(calls, program+" --") {
+					t.Fatalf("%s wasn't recorded: %s", program, calls)
+				}
+			}
+			requireNoCredentials(t, "process list", calls)
+			requireNoCredentials(t, "log", app.log.String())
+			for _, file := range regexp.MustCompile(`(?:--defaults-extra-file|PGSERVICEFILE)=(\S+)`).FindAllStringSubmatch(calls, -1) {
+				if _, err := os.Stat(file[1]); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("the credentials file %s is left", file[1])
+				}
+			}
+		})
 	}
 }
 

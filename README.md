@@ -2,7 +2,7 @@
 
 Database backups for [Laravel for Go](https://go.laravel.com). The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
 
-> **Work in progress.** There is no release yet. MariaDB is supported so far. MySQL, PostgreSQL, SQLite, file backups, encryption, notifications and the remaining commands follow.
+> **Work in progress.** There is no release yet. File backups, encryption, notifications and the remaining commands follow.
 
 - Backs up to a local disk, a remote disk, or both
 - Compresses backups and deletes old ones by age or number
@@ -21,6 +21,9 @@ The database's command-line programs have to be installed where the application 
 | Connection | Programs |
 | --- | --- |
 | `mariadb://` | `mariadb-dump`, `mariadb` |
+| `mysql://` | `mysqldump`, `mysql` |
+| `postgres://` | `pg_dump`, `psql` |
+| `sqlite:` | `sqlite3` |
 
 `zstd` is optional. With it, compressed backups are smaller `.tar.zst` files. Without it, they are `.tar.gz` files. A `.tar.zst` backup can only be restored where `zstd` is installed.
 

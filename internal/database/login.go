@@ -20,6 +20,14 @@ func (l login) redact(err error) error {
 	return &redactedError{message: l.redactText(err.Error()), cause: err}
 }
 
+func (l login) redactNonNil(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return l.redact(err)
+}
+
 func (l login) redactText(text string) string {
 	if l.password != "" {
 		text = strings.NewReplacer(l.password, redacted, url.QueryEscape(l.password), redacted, url.PathEscape(l.password), redacted).Replace(text)

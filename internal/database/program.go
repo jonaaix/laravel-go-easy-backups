@@ -14,13 +14,19 @@ import (
 const maxErrorOutput = 4 << 10
 
 type program struct {
-	login login
-	name  string
-	args  []string
+	login  login
+	name   string
+	args   []string
+	env    map[string]string
+	errors io.Writer
 }
 
 func (p program) writeTo(ctx context.Context, w io.Writer) error {
 	return p.run(ctx, process.Stdout(w), p.name, p.args...)
+}
+
+func (p program) execute(ctx context.Context) error {
+	return p.run(ctx, process.Timeout(0), p.name, p.args...)
 }
 
 func (p program) readFrom(ctx context.Context, path string) error {
@@ -30,8 +36,16 @@ func (p program) readFrom(ctx context.Context, path string) error {
 }
 
 func (p program) run(ctx context.Context, runner *process.Runner, name string, args ...string) error {
+	for key, value := range p.env {
+		runner = runner.Env(key, value)
+	}
+
 	var output tail
-	result, err := runner.Timeout(0).Quietly().Stderr(&output).Run(ctx, name, args...)
+	stderr := io.Writer(&output)
+	if p.errors != nil {
+		stderr = io.MultiWriter(stderr, p.errors)
+	}
+	result, err := runner.Timeout(0).Quietly().Stderr(stderr).Run(ctx, name, args...)
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return fmt.Errorf("the program %s isn't installed", name)

@@ -13,6 +13,15 @@ import (
 	"go.laravel.com/db"
 )
 
+const (
+	mariadbDriver  = "mariadb"
+	mysqlDriver    = "mysql"
+	postgresDriver = "pgsql"
+	sqliteDriver   = "sqlite"
+)
+
+var defaultPorts = map[string]string{mariadbDriver: "3306", mysqlDriver: "3306", postgresDriver: "5432"}
+
 type Tables struct {
 	Excluded      []string
 	StructureOnly []string
@@ -23,12 +32,14 @@ type Connection struct {
 	Driver string
 
 	key      string
+	raw      string
 	url      *url.URL
 	password func(ctx context.Context, req config.PasswordRequest) (string, error)
 }
 
 type client interface {
 	dump(ctx context.Context, c *Connection, path string, tables Tables) error
+	wipe(ctx context.Context, c *Connection) error
 	load(ctx context.Context, c *Connection, path string) error
 }
 
@@ -67,6 +78,7 @@ func newConnection(name, key string, settings config.Connection) (*Connection, e
 		Name:     cmp.Or(name, driver),
 		Driver:   driver,
 		key:      key,
+		raw:      raw,
 		url:      address,
 		password: settings.Password,
 	}, nil
@@ -74,8 +86,10 @@ func newConnection(name, key string, settings config.Connection) (*Connection, e
 
 func driverOf(scheme string) (string, error) {
 	switch scheme = strings.ToLower(scheme); scheme {
-	case "mariadb", "mysql":
+	case mariadbDriver, mysqlDriver, sqliteDriver:
 		return scheme, nil
+	case "postgres", "postgresql":
+		return postgresDriver, nil
 	default:
 		return "", fmt.Errorf("databases of the type %q aren't supported", scheme)
 	}
@@ -90,6 +104,10 @@ func (c *Connection) Import(ctx context.Context, path string) error {
 }
 
 func (c *Connection) Wipe(ctx context.Context) error {
+	return c.client().wipe(ctx, c)
+}
+
+func (c *Connection) dropAllTables(ctx context.Context) error {
 	ctx = db.Outside(ctx)
 	if c.key != "" {
 		ctx = db.Connection(ctx, c.key)
@@ -107,14 +125,24 @@ func (c *Connection) Wipe(ctx context.Context) error {
 }
 
 func (c *Connection) client() client {
-	return mysqlClient{}
+	switch c.Driver {
+	case postgresDriver:
+		return postgresClient{}
+	case sqliteDriver:
+		return sqliteClient{}
+	default:
+		return mysqlClient{}
+	}
 }
 
 func (c *Connection) login(ctx context.Context) (login, error) {
+	query := c.url.Query()
 	result := login{
-		host:     cmp.Or(c.url.Hostname(), "127.0.0.1"),
-		port:     cmp.Or(c.url.Port(), "3306"),
-		database: strings.TrimPrefix(c.url.Path, "/"),
+		host:     cmp.Or(c.url.Hostname(), query.Get("host"), "127.0.0.1"),
+		port:     cmp.Or(c.url.Port(), query.Get("port"), defaultPorts[c.Driver]),
+		user:     query.Get("user"),
+		password: query.Get("password"),
+		database: cmp.Or(strings.TrimPrefix(c.url.Path, "/"), query.Get("dbname")),
 	}
 	if c.url.User != nil {
 		result.user = c.url.User.Username()
