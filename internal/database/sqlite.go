@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.laravel.com/config"
@@ -35,10 +36,10 @@ func (sqliteClient) dump(ctx context.Context, c *Connection, path string, tables
 		return fmt.Errorf("the SQLite database %s doesn't exist", source)
 	}
 
-	if len(tables.Excluded)+len(tables.StructureOnly) > 0 {
+	if len(tables.Excluded)+len(tables.StructureOnly)+len(tables.Obfuscated) > 0 {
 		reduced := path + ".sqlite"
 		defer os.Remove(reduced)
-		if err := copySQLiteWithout(ctx, source, reduced, tables); err != nil {
+		if err := copySQLite(ctx, c, source, reduced, tables); err != nil {
 			return err
 		}
 		source = reduced
@@ -83,20 +84,53 @@ func sqlite(file string, commands ...string) program {
 	return program{name: sqliteProgram, args: append([]string{"-batch", "-bail", "-cmd", sqliteWaitForLock, file}, commands...)}
 }
 
-func copySQLiteWithout(ctx context.Context, source, target string, tables Tables) error {
-	if err := sqlite(source, "vacuum into '"+strings.ReplaceAll(target, "'", "''")+"'").execute(ctx); err != nil {
+var sqliteWithoutSideEffects = []string{".dbconfig enable_trigger off", "pragma foreign_keys = off"}
+
+func copySQLite(ctx context.Context, c *Connection, source, target string, tables Tables) error {
+	if err := sqlite(source, "vacuum into '"+standardEscapes.Replace(target)+"'").execute(ctx); err != nil {
 		return err
 	}
 
-	commands := []string{".dbconfig enable_trigger off", "pragma foreign_keys = off"}
+	rows := target + ".sql"
+	defer os.Remove(rows)
+	if err := writeObfuscatedSQLiteRows(ctx, c, target, rows, tables.Obfuscated); err != nil {
+		return err
+	}
+
+	commands := slices.Clone(sqliteWithoutSideEffects)
 	for _, table := range tables.Excluded {
 		commands = append(commands, "drop table if exists "+db.SQLite.Quote(table))
 	}
-	for _, table := range tables.StructureOnly {
+	for _, table := range slices.Concat(tables.StructureOnly, tables.Obfuscated.Tables()) {
 		commands = append(commands, "delete from "+db.SQLite.Quote(table))
+	}
+	if len(tables.Obfuscated) > 0 {
+		commands = append(commands, `.read "`+rows+`"`)
 	}
 
 	return sqlite(target, commands...).execute(ctx)
+}
+
+func writeObfuscatedSQLiteRows(ctx context.Context, c *Connection, source, path string, replacements Replacements) error {
+	if len(replacements) == 0 {
+		return nil
+	}
+	reader, err := c.openRows(ctx, sqliteRows, db.SQLite)
+	if err != nil {
+		return err
+	}
+	defer reader.close()
+	if _, err := reader.conn.ExecContext(ctx, "attach database ? as easy_backups", source); err != nil {
+		return err
+	}
+	reader.source = func(table string) string { return "easy_backups." + table }
+
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+
+	return errors.Join(reader.writeAll(ctx, file, replacements), file.Close())
 }
 
 func requireCompleteSQLiteDump(file *os.File) error {

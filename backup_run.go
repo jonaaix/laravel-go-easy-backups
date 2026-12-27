@@ -23,10 +23,11 @@ const filesFolder = "files"
 
 type backupRun struct {
 	BackupConfig
-	settings Config
-	storage  StorageConfig
-	password string
-	feedback Feedback
+	settings    Config
+	storage     StorageConfig
+	password    string
+	obfuscators map[string]Obfuscator
+	feedback    Feedback
 }
 
 type artifact struct {
@@ -108,6 +109,9 @@ func (r backupRun) validate(ctx context.Context) error {
 			return fmt.Errorf("a retention limit can't be negative, but one is %d", limit)
 		}
 	}
+	if err := r.validateObfuscation(); err != nil {
+		return err
+	}
 	if r.Disk != "" {
 		if err := requireDisk(ctx, r.Disk); err != nil {
 			return err
@@ -163,7 +167,7 @@ func (r backupRun) dumpDatabase(ctx context.Context, name, directory string) (ar
 }
 
 func (r backupRun) tables() database.Tables {
-	return database.Tables{Excluded: r.ExcludeTables, StructureOnly: r.ExcludeTableData}
+	return database.Tables{Excluded: r.ExcludeTables, StructureOnly: r.ExcludeTableData, Obfuscated: r.replacements()}
 }
 
 func (r backupRun) packFiles(ctx context.Context, directory string) (artifact, error) {

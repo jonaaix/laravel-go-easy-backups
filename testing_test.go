@@ -88,6 +88,7 @@ func createMySQLDatabase(t *testing.T, server string) string {
 	t.Helper()
 	pool := connect(t, mysql.Driver, server)
 	name := newDatabaseName()
+	execute(t, pool, "set global log_bin_trust_function_creators = 1")
 	execute(t, pool, "create database "+name)
 	t.Cleanup(func() { execute(t, pool, "drop database "+name) })
 	execute(t, pool, "create user if not exists '"+testUser+"'@'%' identified by '"+strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(testPassword)+"'")

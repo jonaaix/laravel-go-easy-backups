@@ -25,6 +25,7 @@ var defaultPorts = map[string]string{mariadbDriver: "3306", mysqlDriver: "3306",
 type Tables struct {
 	Excluded      []string
 	StructureOnly []string
+	Obfuscated    Replacements
 }
 
 type Connection struct {
@@ -113,11 +114,7 @@ func (c *Connection) Wipe(ctx context.Context) error {
 }
 
 func (c *Connection) dropAllTables(ctx context.Context) error {
-	ctx = db.Outside(ctx)
-	if c.key != "" {
-		ctx = db.Connection(ctx, c.key)
-	}
-
+	ctx = c.outside(ctx)
 	login, err := c.login(ctx)
 	if err != nil {
 		return err
@@ -127,6 +124,15 @@ func (c *Connection) dropAllTables(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func (c *Connection) outside(ctx context.Context) context.Context {
+	ctx = db.Outside(ctx)
+	if c.key != "" {
+		ctx = db.Connection(ctx, c.key)
+	}
+
+	return ctx
 }
 
 func (c *Connection) database() string {

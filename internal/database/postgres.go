@@ -9,7 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+
+	"go.laravel.com/db"
 )
 
 type postgresClient struct{}
@@ -24,7 +27,15 @@ var (
 )
 
 func (postgresClient) describe(_ *Connection, tables Tables) []string {
-	return []string{"pg_dump " + strings.Join(postgresDumpArguments(tables), " ")}
+	command := "pg_dump " + strings.Join(postgresDumpArguments(tables), " ")
+	if len(tables.Obfuscated) == 0 {
+		return []string{command}
+	}
+	for _, table := range tables.Obfuscated.Tables() {
+		command += " --exclude-table-data=" + tablePattern(table)
+	}
+
+	return []string{command + postgresRowsBefore, command + postgresRowsAfter}
 }
 
 func (postgresClient) dump(ctx context.Context, c *Connection, path string, tables Tables) error {
@@ -38,11 +49,79 @@ func (postgresClient) dump(ctx context.Context, c *Connection, path string, tabl
 	if err != nil {
 		return err
 	}
-	if err := session.program("pg_dump", postgresDumpArguments(tables)...).writeTo(ctx, file); err != nil {
+	dump := func(args ...string) error { return session.program("pg_dump", args...).writeTo(ctx, file) }
+	if len(tables.Obfuscated) > 0 {
+		err = dumpObfuscatedPostgres(ctx, c, file, tables, dump)
+	} else {
+		err = dump(postgresDumpArguments(tables)...)
+	}
+	if err != nil {
 		return errors.Join(err, file.Close())
 	}
 
 	return errors.Join(requireContents(file), file.Close())
+}
+
+const (
+	postgresRowsBefore = " --section=pre-data --section=data"
+	postgresRowsAfter  = " --section=post-data"
+	// The first half can't replace existing tables while their foreign keys stand.
+	postgresForeignKeys = `select format('alter table if exists %s drop constraint if exists %I;', conrelid::regclass, conname) from pg_constraint where contype = 'f' and conparentid = 0`
+)
+
+func dumpObfuscatedPostgres(ctx context.Context, c *Connection, file io.Writer, tables Tables, dump func(args ...string) error) error {
+	reader, err := c.openRows(ctx, postgresRows, db.Postgres)
+	if err != nil {
+		return err
+	}
+	defer reader.close()
+
+	whole := map[string]bool{}
+	reader.source = func(table string) string {
+		if whole[table] {
+			return table
+		}
+
+		return "only " + table
+	}
+	arguments := postgresDumpArguments(tables)
+	for _, table := range tables.Obfuscated.Tables() {
+		target, err := reader.target(ctx, table)
+		if err != nil {
+			return err
+		}
+		partitioned, err := reader.value(ctx, "select relkind = 'p' from pg_class where oid = to_regclass($1)", target)
+		if err != nil {
+			return err
+		}
+		option := "--exclude-table-data="
+		if partitioned == "true" {
+			whole[target] = true
+			option = "--exclude-table-data-and-children="
+		}
+		arguments = append(arguments, option+target)
+	}
+	foreignKeys, err := reader.value(ctx, "select coalesce(string_agg(statement, E'\n'), '') from ("+postgresForeignKeys+") keys (statement)")
+	if err != nil {
+		return err
+	}
+	snapshot, err := reader.value(ctx, "select pg_export_snapshot()")
+	if err != nil {
+		return err
+	}
+	arguments = append(arguments, "--snapshot="+snapshot)
+
+	if _, err := io.WriteString(file, foreignKeys+"\n"); err != nil {
+		return err
+	}
+	if err := dump(append(slices.Clone(arguments), strings.Fields(postgresRowsBefore)...)...); err != nil {
+		return err
+	}
+	if err := reader.writeAll(ctx, file, tables.Obfuscated); err != nil {
+		return err
+	}
+
+	return dump(append(arguments, strings.Fields(postgresRowsAfter)...)...)
 }
 
 func (postgresClient) wipe(ctx context.Context, c *Connection) error {

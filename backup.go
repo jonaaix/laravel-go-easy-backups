@@ -40,12 +40,13 @@ type BackupResult struct {
 }
 
 type Backup struct {
-	config   BackupConfig
-	password string
-	before   func(ctx context.Context) error
-	after    func(ctx context.Context) error
-	queue    queueTarget
-	feedback Feedback
+	config      BackupConfig
+	password    string
+	obfuscators map[string]Obfuscator
+	before      func(ctx context.Context) error
+	after       func(ctx context.Context) error
+	queue       queueTarget
+	feedback    Feedback
 }
 
 func Database(connection string) *Backup {
@@ -186,6 +187,7 @@ func (b *Backup) ReportTo(feedback Feedback) *Backup {
 
 func (b *Backup) Run(ctx context.Context) (BackupResult, error) {
 	run := newBackupRun(From(ctx).config, b.config, b.password, b.feedback)
+	run.obfuscators = b.obfuscators
 	if run.DryRun {
 		return BackupResult{}, run.describe(ctx)
 	}

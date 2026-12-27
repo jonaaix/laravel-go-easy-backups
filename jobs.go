@@ -83,7 +83,7 @@ func (b *Backup) OnConnection(name string) *Backup {
 }
 
 func (b *Backup) Queue(ctx context.Context) error {
-	if b.before != nil || b.after != nil {
+	if b.before != nil || b.after != nil || len(b.obfuscators) > 0 {
 		return errors.New("a queued backup can't carry functions; run the backup in a job of your own instead")
 	}
 	password, err := encryptPassword(ctx, b.password)

@@ -27,6 +27,9 @@ func (r backupRun) describe(ctx context.Context) error {
 			r.feedback.Info(command)
 		}
 	}
+	if columns := r.obfuscatedColumns(); len(columns) > 0 {
+		r.feedback.Step("Would obfuscate " + strings.Join(columns, ", "))
+	}
 	for _, source := range append(r.Files, r.Directories...) {
 		r.feedback.Step("Would back up " + source)
 	}

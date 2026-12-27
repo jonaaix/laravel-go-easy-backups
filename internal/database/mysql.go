@@ -8,13 +8,16 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"go.laravel.com/db"
 )
 
 type mysqlClient struct{}
 
 func (mysqlClient) describe(c *Connection, tables Tables) []string {
 	var commands []string
-	for _, args := range mysqlDumpArguments(c.database(), tables) {
+	structure, triggers := mysqlObfuscatedArguments(c.database(), tables)
+	for _, args := range slices.Concat(structure, triggers, mysqlDumpArguments(c.database(), tables)) {
 		commands = append(commands, mysqlPrograms[c.Driver].dump+" "+strings.Join(args, " "))
 	}
 
@@ -32,13 +35,49 @@ func (mysqlClient) dump(ctx context.Context, c *Connection, path string, tables 
 	if err != nil {
 		return err
 	}
-	for _, args := range mysqlDumpArguments(session.login.database, tables) {
-		if err := session.program(mysqlPrograms[c.Driver].dump, args...).writeTo(ctx, file); err != nil {
-			return errors.Join(err, file.Close())
+	run := func(commands [][]string) error {
+		for _, args := range commands {
+			if err := session.program(mysqlPrograms[c.Driver].dump, args...).writeTo(ctx, file); err != nil {
+				return err
+			}
 		}
+
+		return nil
+	}
+	if err := dumpObfuscatedMySQL(ctx, c, file, tables, run); err != nil {
+		return errors.Join(err, file.Close())
+	}
+	if err := run(mysqlDumpArguments(session.login.database, tables)); err != nil {
+		return errors.Join(err, file.Close())
 	}
 
 	return errors.Join(requireContents(file), file.Close())
+}
+
+func dumpObfuscatedMySQL(ctx context.Context, c *Connection, file io.Writer, tables Tables, run func(commands [][]string) error) error {
+	if len(tables.Obfuscated) == 0 {
+		return nil
+	}
+	reader, err := c.openRows(ctx, mysqlRows, db.MySQL)
+	if err != nil {
+		return err
+	}
+	defer reader.close()
+	for _, table := range tables.Obfuscated.Tables() {
+		if _, err := reader.target(ctx, table); err != nil {
+			return err
+		}
+	}
+
+	structure, triggers := mysqlObfuscatedArguments(c.database(), tables)
+	if err := run(structure); err != nil {
+		return err
+	}
+	if err := reader.writeAll(ctx, file, tables.Obfuscated); err != nil {
+		return err
+	}
+
+	return run(triggers)
 }
 
 func (mysqlClient) wipe(ctx context.Context, c *Connection) error {
@@ -91,6 +130,20 @@ var mysqlPrograms = map[string]struct{ dump, load string }{
 	mysqlDriver:   {dump: "mysqldump", load: "mysql"},
 }
 
+// Triggers would run for every restored row, so they follow after the rows.
+func mysqlObfuscatedArguments(database string, tables Tables) (structure, triggers [][]string) {
+	if len(tables.Obfuscated) == 0 {
+		return nil, nil
+	}
+	arguments := func(options ...string) [][]string {
+		options = append(options, "--skip-comments", "--skip-lock-tables", "--no-data", "--no-tablespaces", "--", database)
+
+		return [][]string{append(options, tables.Obfuscated.Tables()...)}
+	}
+
+	return arguments("--skip-triggers"), arguments("--no-create-info")
+}
+
 func mysqlDumpArguments(database string, tables Tables) [][]string {
 	var dumps [][]string
 	// Views in the main dump may need the tables that come without rows, so those go first.
@@ -100,7 +153,7 @@ func mysqlDumpArguments(database string, tables Tables) [][]string {
 	}
 
 	rows := []string{"--skip-comments", "--skip-lock-tables", "--single-transaction", "--no-tablespaces"}
-	for _, table := range slices.Concat(tables.Excluded, tables.StructureOnly) {
+	for _, table := range slices.Concat(tables.Excluded, tables.StructureOnly, tables.Obfuscated.Tables()) {
 		rows = append(rows, "--ignore-table="+database+"."+table)
 	}
 
