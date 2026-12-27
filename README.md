@@ -1,14 +1,197 @@
 # Laravel Go Easy Backups
 
-Fluent, flexible database and file backups for Laravel for Go. The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
+Database backups for [Laravel for Go](https://go.laravel.com). The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
 
-> **Work in progress.** There is no release yet.
+> **Work in progress.** There is no release yet. MariaDB is supported so far. MySQL, PostgreSQL, SQLite, file backups, encryption, notifications and the remaining commands follow.
+
+- Backs up to a local disk, a remote disk, or both
+- Compresses backups and deletes old ones by age or number
+- Restores its own backups and those of the PHP package
+- Dispatches an event for every success and every failure
+- Keeps database credentials out of the process list, logs and error messages
 
 ## Installation
 
 ```shell
-go get github.com/jonaaix/laravel-go-easy-backups
+go get github.com/jonaaix/laravel-go-easy-backups@main
 ```
+
+The database's command-line programs have to be installed where the application runs:
+
+| Connection | Programs |
+| --- | --- |
+| `mariadb://` | `mariadb-dump`, `mariadb` |
+
+`zstd` is optional. With it, compressed backups are smaller `.tar.zst` files. Without it, they are `.tar.gz` files. A `.tar.zst` backup can only be restored where `zstd` is installed.
+
+## Setup
+
+Install the package in `bootstrap/app.go` and define the disk that stores your remote backups:
+
+```go
+import easybackups "github.com/jonaaix/laravel-go-easy-backups"
+
+laravel.Options{
+	Packages: []laravel.Package{
+		easybackups.New(),
+	},
+	Configure: func(cfg *config.Config, env *config.Env) {
+		cfg.Filesystems.Disks["backup"] = config.S3Disk{
+			Bucket:   env.String("BACKUP_BUCKET", ""),
+			Region:   env.String("BACKUP_REGION", ""),
+			Endpoint: env.String("BACKUP_ENDPOINT", ""),
+			Credentials: config.AWSCredentials{
+				AccessKeyID:     env.String("BACKUP_ACCESS_KEY_ID", ""),
+				SecretAccessKey: env.String("BACKUP_SECRET_ACCESS_KEY", ""),
+			},
+		}
+	},
+}
+```
+
+Without a remote disk, pass `--local` to the commands.
+
+## Creating backups
+
+```shell
+go run . easy-backups:db:create
+go run . easy-backups:db:create --local --compress --max-local-days=14
+```
+
+| Option | Purpose |
+| --- | --- |
+| `--of-database=` | Connection to back up, the application's default unless set |
+| `--to-disk=` | Disk to store the backup on |
+| `--local` | Store the backup only locally |
+| `--keep-local` | Keep the local copy after the upload |
+| `--compress` | Compress the backup |
+| `--name=` | Suffix for the filename |
+| `--max-remote-backups=`, `--max-local-backups=` | Keep only the last N backups |
+| `--max-remote-days=`, `--max-local-days=` | Delete backups older than N days |
+| `--exclude-tables=` | Tables to leave out, separated by commas |
+| `--exclude-table-data=` | Tables to back up without their rows |
+
+Limits apply to every backup in the directory. Old backups are only deleted after the new one is stored.
+
+The same in code:
+
+```go
+result, err := easybackups.Database("").
+	SaveTo("backup").
+	Compress().
+	MaxRemoteDays(30).
+	Run(ctx)
+```
+
+`""` stands for the default connection.
+
+### Every night
+
+```go
+func Schedule(ctx context.Context, s *schedule.Schedule) {
+	s.Command("easy-backups:db:create --compress --max-remote-days=30").
+		DailyAt("02:00").
+		WithoutOverlapping()
+}
+```
+
+Times are in UTC.
+
+## Restoring backups
+
+> **Restoring deletes every table and view in the target database first.**
+
+```shell
+go run . easy-backups:db:restore
+go run . easy-backups:db:restore --local --latest
+```
+
+The command asks for the source and the backup, and for a confirmation. `easy-backups:db:import` is an alias.
+
+| Option | Purpose |
+| --- | --- |
+| `--to-database=` | Connection to restore to |
+| `--from-disk=` | Disk to restore from |
+| `--source-env=` | Environment whose remote backups to use, `production` unless set |
+| `--local` | Restore from the local disk |
+| `--latest` | Take the latest backup |
+| `--force` | Take the latest backup and ask nothing |
+
+A backup is unpacked and checked before the database is emptied, so a damaged file leaves your data untouched. If the import itself fails, the database stays incomplete.
+
+In code, nothing is asked:
+
+```go
+err := easybackups.RestoreDatabase("").FromDisk("backup").Latest().Run(ctx)
+```
+
+`DisableWipe()` keeps the existing tables, and `SaveCopyTo("local")` keeps a copy of the downloaded backup.
+
+## Events
+
+| Event | Fields |
+| --- | --- |
+| `BackupSucceeded` | `Disk`, `Path`, `Paths`, `Size` |
+| `BackupFailed` | `Backup`, `Err` |
+| `CleanupSucceeded` | `Disk`, `Path`, `Deleted` |
+| `RestoreSucceeded` | `Disk`, `Path`, `Database` |
+| `RestoreFailed` | `Restore`, `Err` |
+
+```go
+var All = []laravel.Listener{
+	laravel.Listen(ReportFailedBackup),
+}
+
+func ReportFailedBackup(ctx context.Context, e easybackups.BackupFailed) error {
+	slog.ErrorContext(ctx, "The database backup failed", "error", e.Err)
+
+	return nil
+}
+```
+
+## Settings
+
+| Variable | Default |
+| --- | --- |
+| `EASY_BACKUPS_DB_LOCAL_DISK` | `local` |
+| `EASY_BACKUPS_DB_LOCAL_PATH` | `easy-backups/database` |
+| `EASY_BACKUPS_DB_REMOTE_DISK` | `backup` |
+| `EASY_BACKUPS_DB_REMOTE_PATH` | `db-backups` |
+| `EASY_BACKUPS_DB_EXCLUDE_TABLES` | |
+| `EASY_BACKUPS_DB_EXCLUDE_TABLE_DATA` | |
+| `EASY_BACKUPS_PREFIX_ENV` | `true` |
+| `EASY_BACKUPS_TEMP_PATH` | `easy-backups/tmp` |
+
+They can also be set in code:
+
+```go
+easybackups.New(func(cfg *easybackups.Config) {
+	cfg.Database.ExcludeTableData = []string{"sessions"}
+})
+```
+
+Remote backups are stored in `{environment}/{path}/{driver}`, for example `production/db-backups/mariadb`.
+
+## Coming from the PHP package
+
+Filenames, directories and options are the same, so `easy-backups:db:restore` finds existing backups. `.sql`, `.tar`, `.tar.gz` and `.tar.zst` backups can be restored. Encrypted `.zip` backups can't be restored yet.
+
+What is different:
+
+- Settings come from the environment or from code instead of `config/easy-backups.php`.
+- The default connection has no name in Laravel for Go, so its driver takes that place in the filename.
+- Timestamps in filenames are in UTC.
+- `BackupFailed` is also dispatched for a wrong configuration, such as an unknown disk.
+- `setLocalStorageDir` takes a directory on the local disk instead of an absolute path.
+- The setting `mariadb.use_parallel` is gone, because `mariadb-dump` ignores it for backups of this kind.
+
+## Testing
+
+```shell
+EASY_BACKUPS_TEST_MARIADB_URL='mariadb://root:secret@127.0.0.1:3306/' go test ./...
+```
+
+The tests create databases of their own, named `easy_backups_test_…`, and drop them afterwards. Use a throwaway server. Without the variable, tests that need a database are skipped.
 
 ## License
 
