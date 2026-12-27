@@ -38,6 +38,7 @@ type Connection struct {
 }
 
 type client interface {
+	describe(c *Connection, tables Tables) []string
 	dump(ctx context.Context, c *Connection, path string, tables Tables) error
 	wipe(ctx context.Context, c *Connection) error
 	load(ctx context.Context, c *Connection, path string) error
@@ -99,6 +100,10 @@ func (c *Connection) Dump(ctx context.Context, path string, tables Tables) error
 	return c.client().dump(ctx, c, path, tables)
 }
 
+func (c *Connection) DescribeDump(tables Tables) []string {
+	return c.client().describe(c, tables)
+}
+
 func (c *Connection) Import(ctx context.Context, path string) error {
 	return c.client().load(ctx, c, path)
 }
@@ -124,6 +129,10 @@ func (c *Connection) dropAllTables(ctx context.Context) error {
 	return nil
 }
 
+func (c *Connection) database() string {
+	return cmp.Or(strings.TrimPrefix(c.url.Path, "/"), c.url.Query().Get("dbname"))
+}
+
 func (c *Connection) client() client {
 	switch c.Driver {
 	case postgresDriver:
@@ -142,7 +151,7 @@ func (c *Connection) login(ctx context.Context) (login, error) {
 		port:     cmp.Or(c.url.Port(), query.Get("port"), defaultPorts[c.Driver]),
 		user:     query.Get("user"),
 		password: query.Get("password"),
-		database: cmp.Or(strings.TrimPrefix(c.url.Path, "/"), query.Get("dbname")),
+		database: c.database(),
 	}
 	if c.url.User != nil {
 		result.user = c.url.User.Username()

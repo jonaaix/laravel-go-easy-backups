@@ -12,6 +12,15 @@ import (
 
 type mysqlClient struct{}
 
+func (mysqlClient) describe(c *Connection, tables Tables) []string {
+	var commands []string
+	for _, args := range mysqlDumpArguments(c.database(), tables) {
+		commands = append(commands, mysqlPrograms[c.Driver].dump+" "+strings.Join(args, " "))
+	}
+
+	return commands
+}
+
 func (mysqlClient) dump(ctx context.Context, c *Connection, path string, tables Tables) error {
 	session, err := openMySQLSession(ctx, c)
 	if err != nil {

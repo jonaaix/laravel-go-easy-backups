@@ -2,7 +2,7 @@
 
 Database backups for [Laravel for Go](https://go.laravel.com). The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
 
-> **Work in progress.** There is no release yet. Notifications and the remaining commands follow.
+> **Work in progress.** There is no release yet. Obfuscation and the remaining commands follow.
 
 - Backs up to a local disk, a remote disk, or both
 - Compresses backups and deletes old ones by age or number

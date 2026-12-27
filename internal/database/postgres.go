@@ -23,6 +23,10 @@ var (
 	harmlessErrors      = regexp.MustCompile(`^(invalid command \\(un)?restrict.*|role ".*" does not exist|unrecognized configuration parameter "transaction_timeout"|must be owner of (extension|schema) .*)$`)
 )
 
+func (postgresClient) describe(_ *Connection, tables Tables) []string {
+	return []string{"pg_dump " + strings.Join(postgresDumpArguments(tables), " ")}
+}
+
 func (postgresClient) dump(ctx context.Context, c *Connection, path string, tables Tables) error {
 	session, err := openPostgresSession(ctx, c)
 	if err != nil {

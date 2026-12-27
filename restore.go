@@ -28,6 +28,7 @@ type RestoreConfig struct {
 type Restore struct {
 	config   RestoreConfig
 	password string
+	queue    queueTarget
 	feedback Feedback
 }
 

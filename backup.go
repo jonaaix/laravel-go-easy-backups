@@ -28,6 +28,9 @@ type BackupConfig struct {
 	MaxLocalDays     int
 	ExcludeTables    []string
 	ExcludeTableData []string
+	NotifyOnSuccess  []string
+	NotifyOnFailure  []string
+	DryRun           bool
 }
 
 type BackupResult struct {
@@ -39,6 +42,9 @@ type BackupResult struct {
 type Backup struct {
 	config   BackupConfig
 	password string
+	before   func(ctx context.Context) error
+	after    func(ctx context.Context) error
+	queue    queueTarget
 	feedback Feedback
 }
 
@@ -148,6 +154,31 @@ func (b *Backup) ExcludeTableData(tables ...string) *Backup {
 	return b
 }
 
+func (b *Backup) NotifyOnSuccess(emails ...string) *Backup {
+	b.config.NotifyOnSuccess = append(b.config.NotifyOnSuccess, emails...)
+	return b
+}
+
+func (b *Backup) NotifyOnFailure(emails ...string) *Backup {
+	b.config.NotifyOnFailure = append(b.config.NotifyOnFailure, emails...)
+	return b
+}
+
+func (b *Backup) Before(hook func(ctx context.Context) error) *Backup {
+	b.before = hook
+	return b
+}
+
+func (b *Backup) After(hook func(ctx context.Context) error) *Backup {
+	b.after = hook
+	return b
+}
+
+func (b *Backup) DryRun() *Backup {
+	b.config.DryRun = true
+	return b
+}
+
 func (b *Backup) ReportTo(feedback Feedback) *Backup {
 	b.feedback = feedback
 	return b
@@ -155,13 +186,43 @@ func (b *Backup) ReportTo(feedback Feedback) *Backup {
 
 func (b *Backup) Run(ctx context.Context) (BackupResult, error) {
 	run := newBackupRun(From(ctx).config, b.config, b.password, b.feedback)
-	b.feedback.Info(fmt.Sprintf("Starting %s backup...", run.kind()))
+	if run.DryRun {
+		return BackupResult{}, run.describe(ctx)
+	}
 
-	result, err := run.execute(ctx)
+	b.feedback.Info(fmt.Sprintf("Starting %s backup...", run.kind()))
+	result, err := b.runWithHooks(ctx, run)
 	if err != nil {
-		return result, errors.Join(err, event.Dispatch(context.WithoutCancel(ctx), BackupFailed{Backup: run.BackupConfig, Err: err}))
+		return result, errors.Join(err, announceFailure(context.WithoutCancel(ctx), run.BackupConfig, err))
 	}
 	b.feedback.Success("Backup completed.")
 
-	return result, event.Dispatch(ctx, BackupSucceeded{Disk: result.Disk, Path: result.Paths[0], Size: result.Size, Paths: result.Paths})
+	return result, errors.Join(
+		notify(ctx, BackupSucceededNotification{Result: result}, run.NotifyOnSuccess),
+		event.Dispatch(ctx, BackupSucceeded{Disk: result.Disk, Path: result.Paths[0], Size: result.Size, Paths: result.Paths}),
+	)
+}
+
+func (b *Backup) runWithHooks(ctx context.Context, run backupRun) (BackupResult, error) {
+	if b.before != nil {
+		if err := b.before(ctx); err != nil {
+			return BackupResult{}, fmt.Errorf("the step before the backup failed: %w", err)
+		}
+	}
+	result, err := run.execute(ctx)
+	if err != nil || b.after == nil {
+		return result, err
+	}
+	if err := b.after(ctx); err != nil {
+		return result, fmt.Errorf("the backup is stored, but the step after it failed: %w", err)
+	}
+
+	return result, nil
+}
+
+func announceFailure(ctx context.Context, backup BackupConfig, err error) error {
+	return errors.Join(
+		notify(ctx, BackupFailedNotification{Error: err.Error()}, backup.NotifyOnFailure),
+		event.Dispatch(ctx, BackupFailed{Backup: backup, Err: err}),
+	)
 }

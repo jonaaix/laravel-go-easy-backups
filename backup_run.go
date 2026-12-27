@@ -144,8 +144,7 @@ func (r backupRun) dumpDatabase(ctx context.Context, name, directory string) (ar
 
 	r.feedback.Step(fmt.Sprintf("Dumping the database %q...", connection.Name))
 	file := filepath.Join(directory, backupFilename(ctx, "db-dump_"+connection.Name, r.Name)+".sql")
-	tables := database.Tables{Excluded: r.ExcludeTables, StructureOnly: r.ExcludeTableData}
-	if err := connection.Dump(ctx, file, tables); err != nil {
+	if err := connection.Dump(ctx, file, r.tables()); err != nil {
 		return artifact{}, err
 	}
 
@@ -161,6 +160,10 @@ func (r backupRun) dumpDatabase(ctx context.Context, name, directory string) (ar
 	}
 
 	return artifact{file: file, remoteDirectory: r.remoteDirectory(ctx, connection.Driver)}, nil
+}
+
+func (r backupRun) tables() database.Tables {
+	return database.Tables{Excluded: r.ExcludeTables, StructureOnly: r.ExcludeTableData}
 }
 
 func (r backupRun) packFiles(ctx context.Context, directory string) (artifact, error) {

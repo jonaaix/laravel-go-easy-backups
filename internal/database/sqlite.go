@@ -22,6 +22,10 @@ const (
 	completeSQLiteEnd = "COMMIT;\n"
 )
 
+func (sqliteClient) describe(*Connection, Tables) []string {
+	return []string{sqliteProgram + " .dump"}
+}
+
 func (sqliteClient) dump(ctx context.Context, c *Connection, path string, tables Tables) error {
 	source, err := c.sqliteFile(ctx)
 	if err != nil {

@@ -1,0 +1,7 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>{{__ "Backup failed"}}</h1>
+<p>{{__ "The latest backup didn't finish."}}</p>
+<p>{{__ "Error: :error" "error" .Error}}</p>
+{{end}}

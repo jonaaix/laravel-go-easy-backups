@@ -26,6 +26,8 @@ func (e *EasyBackups) Register(app *laravel.Registrar) error {
 	e.config = cfg
 
 	app.Services(e)
+	app.Views(viewNamespace, views())
+	app.Jobs(BackupJob{}, RestoreJob{})
 	app.Commands(&createCommand{}, &restoreCommand{})
 
 	return nil

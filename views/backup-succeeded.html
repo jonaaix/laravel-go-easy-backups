@@ -1,0 +1,10 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>{{__ "Backup completed"}}</h1>
+<p>{{__ "A new backup is stored on the disk :disk." "disk" .Disk}}</p>
+<p>{{__ "Size: :size" "size" .Size}}</p>
+<ul>
+{{range .Files}}<li>{{.}}</li>
+{{end}}</ul>
+{{end}}

@@ -3,16 +3,18 @@ package easybackups
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"go.laravel.com/config"
 )
 
 type Config struct {
-	TempPath  string
-	PrefixEnv bool
-	Password  string
-	Database  DatabaseConfig
-	Files     StorageConfig
+	TempPath   string
+	PrefixEnv  bool
+	Password   string
+	JobTimeout time.Duration
+	Database   DatabaseConfig
+	Files      StorageConfig
 }
 
 type StorageConfig struct {
@@ -30,9 +32,10 @@ type DatabaseConfig struct {
 
 func configFromEnv(env *config.Env) Config {
 	return Config{
-		TempPath:  env.String("EASY_BACKUPS_TEMP_PATH", "easy-backups/tmp"),
-		PrefixEnv: env.Bool("EASY_BACKUPS_PREFIX_ENV", true),
-		Password:  env.String("EASY_BACKUPS_PASSWORD", ""),
+		TempPath:   env.String("EASY_BACKUPS_TEMP_PATH", "easy-backups/tmp"),
+		PrefixEnv:  env.Bool("EASY_BACKUPS_PREFIX_ENV", true),
+		Password:   env.String("EASY_BACKUPS_PASSWORD", ""),
+		JobTimeout: env.Value("EASY_BACKUPS_JOB_TIMEOUT", 2*time.Hour, time.ParseDuration),
 		Database: DatabaseConfig{
 			StorageConfig:    storageFromEnv(env, "EASY_BACKUPS_DB", "easy-backups/database", "db-backups"),
 			ExcludeTables:    env.List("EASY_BACKUPS_DB_EXCLUDE_TABLES"),
@@ -54,6 +57,9 @@ func storageFromEnv(env *config.Env, prefix, localPath, remotePath string) Stora
 func (c Config) validate() error {
 	if c.TempPath == "" {
 		return errors.New("easy-backups: the temporary path can't be empty")
+	}
+	if c.JobTimeout < time.Second {
+		return errors.New("easy-backups: the timeout for queued backups has to be at least a second")
 	}
 	for kind, storage := range map[string]StorageConfig{"databases": c.Database.StorageConfig, "files": c.Files} {
 		if storage.LocalDisk == "" || storage.LocalPath == "" {

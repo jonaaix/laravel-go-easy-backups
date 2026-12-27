@@ -24,6 +24,9 @@ type createCommand struct {
 	maxLocalDays     int
 	excludeTables    string
 	excludeTableData string
+	notifyOnSuccess  string
+	notifyOnFailure  string
+	dryRun           bool
 }
 
 func (*createCommand) Name() string {
@@ -48,11 +51,14 @@ func (cmd *createCommand) Flags(flags *flag.FlagSet) {
 	flags.IntVar(&cmd.maxLocalDays, "max-local-days", 0, "delete local backups older than `N` days")
 	flags.StringVar(&cmd.excludeTables, "exclude-tables", "", "`tables` to leave out, separated by commas")
 	flags.StringVar(&cmd.excludeTableData, "exclude-table-data", "", "`tables` to back up without their rows, separated by commas")
+	flags.StringVar(&cmd.notifyOnSuccess, "notify-mail-success", "", "`email` address to tell about a completed backup")
+	flags.StringVar(&cmd.notifyOnFailure, "notify-mail-failure", "", "`email` address to tell about a failed backup")
+	flags.BoolVar(&cmd.dryRun, "dry-run", false, "show what would happen without doing it")
 }
 
 func (cmd *createCommand) Run(ctx context.Context, c *console.Console) error {
 	result, err := cmd.backup().ReportTo(c).Run(ctx)
-	if err != nil {
+	if err != nil || cmd.dryRun {
 		return err
 	}
 
@@ -76,7 +82,9 @@ func (cmd *createCommand) backup() *Backup {
 		MaxLocalBackups(cmd.maxLocalBackups).
 		MaxLocalDays(cmd.maxLocalDays).
 		ExcludeTables(splitList(cmd.excludeTables)...).
-		ExcludeTableData(splitList(cmd.excludeTableData)...)
+		ExcludeTableData(splitList(cmd.excludeTableData)...).
+		NotifyOnSuccess(splitList(cmd.notifyOnSuccess)...).
+		NotifyOnFailure(splitList(cmd.notifyOnFailure)...)
 	if cmd.compress {
 		backup.Compress()
 	}
@@ -85,6 +93,9 @@ func (cmd *createCommand) backup() *Backup {
 	}
 	if cmd.keepLocal {
 		backup.KeepLocal()
+	}
+	if cmd.dryRun {
+		backup.DryRun()
 	}
 
 	return backup
