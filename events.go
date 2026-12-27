@@ -12,6 +12,12 @@ type BackupFailed struct {
 	Err    error
 }
 
+type BackupInvalid struct {
+	Disk   string
+	Path   string
+	Reason string
+}
+
 type CleanupSucceeded struct {
 	Disk    string
 	Path    string

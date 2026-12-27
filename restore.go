@@ -27,6 +27,7 @@ type RestoreConfig struct {
 
 type Restore struct {
 	config   RestoreConfig
+	password string
 	feedback Feedback
 }
 
@@ -54,6 +55,11 @@ func (r *Restore) Latest() *Restore {
 	return r
 }
 
+func (r *Restore) WithPassword(password string) *Restore {
+	r.password = password
+	return r
+}
+
 func (r *Restore) DisableWipe() *Restore {
 	r.config.Wipe = false
 	return r
@@ -70,8 +76,9 @@ func (r *Restore) ReportTo(feedback Feedback) *Restore {
 }
 
 func (r *Restore) Run(ctx context.Context) error {
-	run := restoreRun{RestoreConfig: r.config, feedback: r.feedback}
-	run.Disk = cmp.Or(run.Disk, From(ctx).config.Database.RemoteDisk)
+	settings := From(ctx).config
+	run := restoreRun{RestoreConfig: r.config, password: cmp.Or(r.password, settings.Password), feedback: r.feedback}
+	run.Disk = cmp.Or(run.Disk, settings.Database.RemoteDisk)
 
 	if err := run.execute(ctx); err != nil {
 		return errors.Join(err, event.Dispatch(context.WithoutCancel(ctx), RestoreFailed{Restore: run.RestoreConfig, Err: err}))
@@ -83,6 +90,7 @@ func (r *Restore) Run(ctx context.Context) error {
 
 type restoreRun struct {
 	RestoreConfig
+	password string
 	feedback Feedback
 }
 
@@ -116,7 +124,7 @@ func (r *restoreRun) execute(ctx context.Context) error {
 	}
 
 	r.feedback.Step("Unpacking...")
-	dump, err := archive.ExtractDump(ctx, file, directory)
+	dump, err := archive.ExtractDump(ctx, file, directory, r.password)
 	if err != nil {
 		return err
 	}

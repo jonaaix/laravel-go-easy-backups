@@ -3,17 +3,21 @@ package easybackups
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"go.laravel.com/event"
 )
 
 type BackupConfig struct {
 	Databases        []string
+	Files            []string
+	Directories      []string
 	Name             string
 	Disk             string
 	OnlyLocal        bool
 	KeepLocal        bool
 	Compress         bool
+	Encrypted        bool
 	LocalDirectory   string
 	RemoteDirectory  string
 	EnvPathPrefix    *bool
@@ -34,11 +38,34 @@ type BackupResult struct {
 
 type Backup struct {
 	config   BackupConfig
+	password string
 	feedback Feedback
 }
 
 func Database(connection string) *Backup {
 	return &Backup{config: BackupConfig{Databases: []string{connection}}, feedback: silentFeedback{}}
+}
+
+func Files() *Backup {
+	return &Backup{config: BackupConfig{Compress: true}, feedback: silentFeedback{}}
+}
+
+func (b *Backup) IncludeFiles(patterns ...string) *Backup {
+	b.config.Files = append(b.config.Files, patterns...)
+	return b
+}
+
+func (b *Backup) IncludeDirectories(directories ...string) *Backup {
+	b.config.Directories = append(b.config.Directories, directories...)
+	return b
+}
+
+func (b *Backup) IncludeStorage() *Backup {
+	return b.IncludeDirectories("storage/app")
+}
+
+func (b *Backup) IncludeEnv() *Backup {
+	return b.IncludeFiles(".env")
 }
 
 func (b *Backup) SetName(name string) *Backup {
@@ -63,6 +90,11 @@ func (b *Backup) KeepLocal() *Backup {
 
 func (b *Backup) Compress() *Backup {
 	b.config.Compress = true
+	return b
+}
+
+func (b *Backup) EncryptWithPassword(password string) *Backup {
+	b.password = password
 	return b
 }
 
@@ -122,12 +154,12 @@ func (b *Backup) ReportTo(feedback Feedback) *Backup {
 }
 
 func (b *Backup) Run(ctx context.Context) (BackupResult, error) {
-	cfg := b.config.withDefaults(From(ctx).config)
-	b.feedback.Info("Starting database backup...")
+	run := newBackupRun(From(ctx).config, b.config, b.password, b.feedback)
+	b.feedback.Info(fmt.Sprintf("Starting %s backup...", run.kind()))
 
-	result, err := backupRun{BackupConfig: cfg, feedback: b.feedback}.execute(ctx)
+	result, err := run.execute(ctx)
 	if err != nil {
-		return result, errors.Join(err, event.Dispatch(context.WithoutCancel(ctx), BackupFailed{Backup: cfg, Err: err}))
+		return result, errors.Join(err, event.Dispatch(context.WithoutCancel(ctx), BackupFailed{Backup: run.BackupConfig, Err: err}))
 	}
 	b.feedback.Success("Backup completed.")
 

@@ -47,13 +47,13 @@ func databaseRemoteDirectory(ctx context.Context, driver, environment string) st
 	}.directory()
 }
 
-func dumpFilename(ctx context.Context, connection, name string) string {
-	filename := "db-dump_" + connection + "_" + date.Now(ctx).UTC().Format(timestampLayout)
+func backupFilename(ctx context.Context, prefix, name string) string {
+	filename := prefix + "_" + date.Now(ctx).UTC().Format(timestampLayout)
 	if suffix := str.Slug(str.Snake(name)); suffix != "" {
 		filename += "_" + suffix
 	}
 
-	return filename + ".sql"
+	return filename
 }
 
 func requireDisk(ctx context.Context, name string) error {

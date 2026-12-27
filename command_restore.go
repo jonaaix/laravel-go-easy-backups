@@ -24,6 +24,7 @@ type restoreCommand struct {
 	disk        string
 	database    string
 	environment string
+	password    string
 	latest      bool
 	local       bool
 	force       bool
@@ -45,6 +46,7 @@ func (cmd *restoreCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&cmd.disk, "from-disk", "", "the `disk` to restore from (default: from the settings)")
 	flags.StringVar(&cmd.database, "to-database", "", "the database `connection` to restore to (default: the application's)")
 	flags.StringVar(&cmd.environment, "source-env", "", "the `environment` whose remote backups to use (default: production)")
+	flags.StringVar(&cmd.password, "password", "", "the `password` of an encrypted backup; it shows up in the process list, EASY_BACKUPS_PASSWORD doesn't")
 	flags.BoolVar(&cmd.latest, "latest", false, "restore the latest backup without asking which one")
 	flags.BoolVar(&cmd.local, "local", false, "restore from the local disk")
 	flags.BoolVar(&cmd.force, "force", false, "restore the latest backup without asking anything")
@@ -86,7 +88,7 @@ func (cmd *restoreCommand) Run(ctx context.Context, c *console.Console) error {
 		}
 	}
 
-	restore := RestoreDatabase(cmd.database).FromDisk(disk).FromPath(selected.Path).ReportTo(c)
+	restore := RestoreDatabase(cmd.database).FromDisk(disk).FromPath(selected.Path).WithPassword(cmd.password).ReportTo(c)
 	if !cmd.force && disk != defaults.LocalDisk {
 		keep, err := c.Confirm(ctx, fmt.Sprintf("Save a copy to the disk %q for faster restores?", defaults.LocalDisk), false)
 		if err != nil {

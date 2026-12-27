@@ -7,40 +7,82 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
-func writeTar(ctx context.Context, w io.Writer, format Format, source string) error {
+func writeTar(ctx context.Context, w io.Writer, entries []Entry, format Format) error {
 	compressor, err := compress(ctx, w, format)
 	if err != nil {
 		return err
 	}
 	archive := tar.NewWriter(compressor)
-	err = addFile(ctx, archive, source, filepath.Base(source))
+	for _, entry := range entries {
+		if err = addToTar(ctx, archive, entry); err != nil {
+			break
+		}
+	}
+	if err != nil {
+		return errors.Join(err, compressor.Close())
+	}
 
-	return errors.Join(err, archive.Close(), compressor.Close())
+	return errors.Join(archive.Close(), compressor.Close())
 }
 
-func addFile(ctx context.Context, archive *tar.Writer, source, name string) error {
-	file, err := os.Open(source)
+func addToTar(ctx context.Context, archive *tar.Writer, entry Entry) error {
+	info, err := os.Lstat(entry.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
+		return err
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		target, err := os.Readlink(entry.Path)
+		if err != nil {
+			return err
+		}
+
+		return archive.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: entry.Name, Linkname: target, Mode: 0o777, ModTime: info.ModTime()})
+	}
+
+	file, size, err := openEntry(entry)
+	if file == nil || err != nil {
 		return err
 	}
 	defer file.Close()
 
-	info, err := file.Stat()
-	if err != nil {
-		return err
-	}
-	header := &tar.Header{Typeflag: tar.TypeReg, Name: name, Size: info.Size(), Mode: 0o600, ModTime: info.ModTime()}
+	header := &tar.Header{Typeflag: tar.TypeReg, Name: entry.Name, Size: size, Mode: int64(info.Mode().Perm()), ModTime: info.ModTime()}
 	if err := archive.WriteHeader(header); err != nil {
 		return err
 	}
-	_, err = io.Copy(archive, contextReader{ctx, file})
+	_, err = io.CopyN(archive, contextReader{ctx, file}, size)
+	if errors.Is(err, io.EOF) {
+		return fmt.Errorf("the file %s got shorter while it was read", entry.Path)
+	}
 
 	return err
+}
+
+// Files may vanish between listing and reading them, which is normal in a running application.
+func openEntry(entry Entry) (*os.File, int64, error) {
+	file, err := os.Open(entry.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return nil, 0, errors.Join(err, file.Close())
+	}
+	if !info.Mode().IsRegular() {
+		return nil, 0, file.Close()
+	}
+
+	return file, info.Size(), nil
 }
 
 func extractDumpFromTar(ctx context.Context, source, directory string) (string, error) {

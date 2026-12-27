@@ -14,6 +14,7 @@ type createCommand struct {
 	database         string
 	disk             string
 	name             string
+	password         string
 	compress         bool
 	local            bool
 	keepLocal        bool
@@ -38,6 +39,7 @@ func (cmd *createCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&cmd.disk, "to-disk", "", "the `disk` to store the backup on (default: from the settings)")
 	flags.StringVar(&cmd.name, "name", "", "a `suffix` for the filename")
 	flags.BoolVar(&cmd.compress, "compress", false, "compress the backup")
+	flags.StringVar(&cmd.password, "password", "", "encrypt the backup with a `password`; it shows up in the process list, EASY_BACKUPS_PASSWORD doesn't")
 	flags.BoolVar(&cmd.local, "local", false, "store the backup only locally")
 	flags.BoolVar(&cmd.keepLocal, "keep-local", false, "keep the local copy after the upload")
 	flags.IntVar(&cmd.maxRemoteBackups, "max-remote-backups", 0, "keep only the last `N` remote backups")
@@ -68,6 +70,7 @@ func (cmd *createCommand) backup() *Backup {
 	backup := Database(cmd.database).
 		SaveTo(cmd.disk).
 		SetName(cmd.name).
+		EncryptWithPassword(cmd.password).
 		MaxRemoteBackups(cmd.maxRemoteBackups).
 		MaxRemoteDays(cmd.maxRemoteDays).
 		MaxLocalBackups(cmd.maxLocalBackups).

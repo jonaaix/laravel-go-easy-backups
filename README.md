@@ -2,7 +2,7 @@
 
 Database backups for [Laravel for Go](https://go.laravel.com). The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
 
-> **Work in progress.** There is no release yet. File backups, encryption, notifications and the remaining commands follow.
+> **Work in progress.** There is no release yet. Notifications and the remaining commands follow.
 
 - Backs up to a local disk, a remote disk, or both
 - Compresses backups and deletes old ones by age or number
@@ -177,7 +177,7 @@ Remote backups are stored in `{environment}/{path}/{driver}`, for example `produ
 
 ## Coming from the PHP package
 
-Filenames, directories and options are the same, so `easy-backups:db:restore` finds existing backups. `.sql`, `.tar`, `.tar.gz` and `.tar.zst` backups can be restored. Encrypted `.zip` backups can't be restored yet.
+Filenames, directories and options are the same, so `easy-backups:db:restore` finds existing backups. `.sql`, `.tar`, `.tar.gz`, `.tar.zst` and `.zip` backups can be restored. Encrypted `.zip` backups need the same password.
 
 What is different:
 
