@@ -1,0 +1,69 @@
+name: tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: MariaDB, MySQL, PostgreSQL and SQLite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/jonaaix/laravel-aio:1.3-go
+      options: --user root
+    services:
+      mariadb:
+        image: mariadb:lts
+        env:
+          MARIADB_ROOT_PASSWORD: secret
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -psecret"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: secret
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      EASY_BACKUPS_TEST_MARIADB_URL: mariadb://root:secret@mariadb:3306/mysql
+      EASY_BACKUPS_TEST_MYSQL_URL: mysql://root:secret@mysql:3306/mysql
+      EASY_BACKUPS_TEST_POSTGRES_URL: postgres://postgres:secret@postgres:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install zstd and the login plugin for MySQL 8
+        run: apk add --no-cache zstd mariadb-connector-c
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
+      - name: Check the code
+        run: go vet ./...
+
+      - name: Run the tests
+        run: go test ./...

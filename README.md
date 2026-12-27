@@ -1,6 +1,23 @@
-# Laravel Go Easy Backups
+<p align="center">
+  <a href="https://github.com/jonaaix/laravel-go-easy-backups">
+    <img src="https://raw.githubusercontent.com/jonaaix/laravel-go-easy-backups/main/art/logo.svg" alt="Laravel Go Easy Backups Logo" width="120">
+  </a>
+</p>
 
-Database backups for [Laravel for Go](https://go.laravel.com). The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
+<h1 align="center">Laravel Go Easy Backups</h1>
+
+<p align="center">
+Fluent, flexible database and file backups for <a href="https://go.laravel.com">Laravel for Go</a>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/jonaaix/laravel-go-easy-backups/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/jonaaix/laravel-go-easy-backups/tests.yml?branch=main&label=tests&style=flat-square" alt="GitHub Actions"></a>
+  <a href="https://github.com/jonaaix/laravel-go-easy-backups/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/jonaaix/laravel-go-easy-backups.svg?style=flat-square" alt="License"></a>
+</p>
+
+---
+
+The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
 
 > **Work in progress.** There is no release yet. Obfuscation and the remaining commands follow.
 

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <path id="shield" d="M42 28C45 31 49 32.6 54 33V39C54 47 50 53 42 56.5C34 53 30 47 30 39V33C35 32.6 39 31 42 28Z"/>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M0 0H64V64H0Z"/>
+      <use href="#shield" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+    </mask>
+    <path id="drum" d="M12 17A17 6 0 0 1 46 17V23.5A17 6 0 0 1 12 23.5Z"/>
+  </defs>
+  <path fill="#eaf6fa" d="M0 0H64V64H0Z"/>
+  <g transform="translate(32 32) scale(1.1) translate(-32.5 -33.5)">
+    <g mask="url(#gap)" fill="#46515b">
+      <path d="M12 41A17 6 0 0 0 46 41V46A17 6 0 0 1 12 46Z"/>
+      <path d="M12 29A17 6 0 0 0 46 29V35.5A17 6 0 0 1 12 35.5Z"/>
+      <use href="#drum"/>
+      <ellipse cx="29" cy="17" rx="13.5" ry="3.2" fill="#cfdde3"/>
+    </g>
+    <use href="#shield" fill="#00a3cc"/>
+  </g>
+</svg>

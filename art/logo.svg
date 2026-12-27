@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1144 1411" role="img" aria-label="Laravel Go Easy Backups">
+  <defs>
+    <path id="shield" d="M842 708C912 772 1000 812 1112 826Q1141 830 1141 858V905C1141 1150 1030 1330 842 1411C654 1330 543 1150 543 905V858Q543 830 572 826C684 812 772 772 842 708Z"/>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="1144" height="1411">
+      <path fill="#fff" d="M0 0H1144V1411H0Z"/>
+      <use xlink:href="#shield" href="#shield" fill="#000" stroke="#000" stroke-width="66" stroke-linejoin="round"/>
+    </mask>
+    <clipPath id="right"><path d="M515 0H1144V1411H515Z"/></clipPath>
+    <clipPath id="shield-right"><path d="M842 0H1144V1411H842Z"/></clipPath>
+    <path id="drum" d="M0 158A515 158 0 0 1 1030 158V425A515 158 0 0 1 0 425Z"/>
+    <ellipse id="lid" cx="515" cy="158" rx="490" ry="137"/>
+    <g id="tier">
+      <use xlink:href="#drum" href="#drum" fill="#5a656f"/>
+      <use xlink:href="#drum" href="#drum" fill="#3f4850" clip-path="url(#right)"/>
+      <use xlink:href="#lid" href="#lid" fill="#e4e7ea"/>
+      <use xlink:href="#lid" href="#lid" fill="#c5cbd0" clip-path="url(#right)"/>
+      <path d="M155 402Q228 420 300 430" fill="none" stroke="#e4e7ea" stroke-width="40" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g mask="url(#gap)">
+    <use xlink:href="#tier" href="#tier" y="694"/>
+    <use xlink:href="#tier" href="#tier" y="347"/>
+    <use xlink:href="#tier" href="#tier"/>
+  </g>
+  <use xlink:href="#shield" href="#shield" fill="#3cc4e8"/>
+  <use xlink:href="#shield" href="#shield" fill="#00a3cc" clip-path="url(#shield-right)"/>
+  <path d="M842 788C904 836 982 870 1073 884V905C1073 1110 990 1258 842 1335C694 1258 611 1110 611 905V884C702 870 780 836 842 788Z" fill="none" stroke="#007d9c" stroke-width="16" stroke-linejoin="round"/>
+</svg>
