@@ -1,8 +1,12 @@
 package archive
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
+	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,14 +15,49 @@ import (
 	"testing"
 )
 
-func TestUnpacksWhatItPacked(t *testing.T) {
+func createGzipTar(ctx context.Context, target string, entries []Entry) (string, error) {
+	var packed bytes.Buffer
+	compressor := gzip.NewWriter(&packed)
+	if err := errors.Join(writeTar(ctx, compressor, entries), compressor.Close()); err != nil {
+		return "", err
+	}
+	target += ".tar.gz"
+
+	return target, os.WriteFile(target, packed.Bytes(), 0o600)
+}
+
+func createWithZstdProgram(ctx context.Context, target string, entries []Entry) (string, error) {
+	var plain bytes.Buffer
+	if err := writeTar(ctx, &plain, entries); err != nil {
+		return "", err
+	}
+	target += ".tar.zst"
+	command := exec.CommandContext(ctx, "zstd", "-q", "-T0", "-o", target)
+	command.Stdin = &plain
+	if err := command.Run(); err != nil {
+		return "", err
+	}
+
+	return target, os.Chmod(target, 0o600)
+}
+
+func TestUnpacksBackups(t *testing.T) {
 	t.Parallel()
 	contents := []byte(strings.Repeat("insert into books values (1);\n", 100_000))
-	for _, format := range []Format{Gzip, Zstandard, Zip} {
-		t.Run(string(format), func(t *testing.T) {
+	for name, create := range map[string]func(ctx context.Context, target string, entries []Entry) (string, error){
+		"tar.gz":           createGzipTar,
+		"zstd's own files": createWithZstdProgram,
+		"tar.zst": func(ctx context.Context, target string, entries []Entry) (string, error) {
+			return Create(ctx, target, entries, "")
+		},
+		"zip": func(ctx context.Context, target string, entries []Entry) (string, error) {
+			return Create(ctx, target, entries, "secret")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := exec.LookPath(zstdProgram); format == Zstandard && err != nil {
-				t.Skip("zstd isn't installed")
+			if name == "zstd's own files" {
+				requireZstdProgram(t)
 			}
 			directory := t.TempDir()
 			source := filepath.Join(directory, "dump.sql")
@@ -26,11 +65,11 @@ func TestUnpacksWhatItPacked(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			packed, err := createAs(t.Context(), source, []Entry{{Path: source, Name: "dump.sql"}}, "", format)
+			packed, err := create(t.Context(), source, []Entry{{Path: source, Name: "dump.sql"}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			unpacked, err := ExtractDump(t.Context(), packed, directory, "")
+			unpacked, err := ExtractDump(t.Context(), packed, directory, "secret")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -46,10 +85,43 @@ func TestUnpacksWhatItPacked(t *testing.T) {
 			if err := os.WriteFile(packed, cut[:len(cut)/2], 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := ExtractDump(t.Context(), packed, directory, ""); err == nil {
+			if _, err := ExtractDump(t.Context(), packed, directory, "secret"); err == nil {
 				t.Fatal("a cut off archive was accepted")
 			}
 		})
+	}
+}
+
+func requireZstdProgram(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("zstd"); err != nil {
+		t.Skip("zstd isn't installed")
+	}
+}
+
+func TestWritesFilesTheZstdProgramReads(t *testing.T) {
+	t.Parallel()
+	requireZstdProgram(t)
+	contents := []byte(strings.Repeat("insert into books values (1);\n", 100_000))
+	source := filepath.Join(t.TempDir(), "dump.sql")
+	if err := os.WriteFile(source, contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	packed, err := Create(t.Context(), source, []Entry{{Path: source, Name: "dump.sql"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plain, err := exec.CommandContext(t.Context(), "zstd", "-q", "-d", "-c", packed).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := tar.NewReader(bytes.NewReader(plain))
+	if _, err := archive.Next(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(archive); err != nil || !bytes.Equal(got, contents) {
+		t.Fatalf("got %d bytes, %v", len(got), err)
 	}
 }
 

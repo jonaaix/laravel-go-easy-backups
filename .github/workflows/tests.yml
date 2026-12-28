@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install zstd and the login plugin for MySQL 8
+      - name: Install zstd to compare with and the login plugin for MySQL 8
         run: apk add --no-cache zstd mariadb-connector-c
 
       - name: Check formatting

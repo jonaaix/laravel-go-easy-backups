@@ -6,48 +6,25 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
 )
 
-type Format string
-
-const (
-	Zstandard Format = "tar.zst"
-	Gzip      Format = "tar.gz"
-	Zip       Format = "zip"
-)
-
-func preferredFormat(password string) Format {
-	if password != "" {
-		return Zip
-	}
-	if _, err := exec.LookPath(zstdProgram); err == nil {
-		return Zstandard
-	}
-
-	return Gzip
-}
-
 func Create(ctx context.Context, target string, entries []Entry, password string) (string, error) {
-	return createAs(ctx, target, entries, password, preferredFormat(password))
-}
+	extension, write := ".tar.zst", writeZstandardTar
+	if password != "" {
+		extension, write = ".zip", func(ctx context.Context, w io.Writer, entries []Entry) error {
+			return writeZip(ctx, w, entries, password)
+		}
+	}
 
-func createAs(ctx context.Context, target string, entries []Entry, password string, format Format) (string, error) {
-	target += "." + string(format)
+	target += extension
 	file, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err
 	}
-
-	if format == Zip {
-		err = writeZip(ctx, file, entries, password)
-	} else {
-		err = writeTar(ctx, file, entries, format)
-	}
-	if err := errors.Join(err, file.Close()); err != nil {
+	if err := errors.Join(write(ctx, file, entries), file.Close()); err != nil {
 		return "", errors.Join(fmt.Errorf("the backup couldn't be compressed: %w", err), os.Remove(target))
 	}
 

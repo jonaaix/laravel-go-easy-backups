@@ -1,0 +1,3 @@
+- 2026-12-28 [agent]: status warns when backups stop coming, not only about gaps between two of them; both packages
+- 2026-12-28 [agent]: status without a permanent warning when backups are kept only remotely; both packages
+- 2026-12-28 [agent]: progress for uploads and downloads, as in the PHP package since v1.4

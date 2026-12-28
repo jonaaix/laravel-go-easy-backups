@@ -30,7 +30,7 @@ func TestStoresABackupOnlyLocally(t *testing.T) {
 		AssertOutputContains("Disk: local")
 
 	files := app.files(t, "local", localDirectory)
-	if len(files) != 1 || !regexp.MustCompile(`^db-dump_mariadb_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_before-move\.sql\.tar\.(gz|zst)$`).MatchString(files[0]) {
+	if len(files) != 1 || !regexp.MustCompile(`^db-dump_mariadb_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_before-move\.sql\.tar\.zst$`).MatchString(files[0]) {
 		t.Fatalf("unexpected local backups: %v", files)
 	}
 	if remote := app.files(t, "backup", ""); len(remote) > 0 {

@@ -10,24 +10,28 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+
+	"github.com/klauspost/compress/zstd"
 )
 
-func writeTar(ctx context.Context, w io.Writer, entries []Entry, format Format) error {
-	compressor, err := compress(ctx, w, format)
+func writeZstandardTar(ctx context.Context, w io.Writer, entries []Entry) error {
+	compressor, err := zstd.NewWriter(w)
 	if err != nil {
 		return err
 	}
-	archive := tar.NewWriter(compressor)
+
+	return errors.Join(writeTar(ctx, compressor, entries), compressor.Close())
+}
+
+func writeTar(ctx context.Context, w io.Writer, entries []Entry) error {
+	archive := tar.NewWriter(w)
 	for _, entry := range entries {
-		if err = addToTar(ctx, archive, entry); err != nil {
-			break
+		if err := addToTar(ctx, archive, entry); err != nil {
+			return err
 		}
 	}
-	if err != nil {
-		return errors.Join(err, compressor.Close())
-	}
 
-	return errors.Join(archive.Close(), compressor.Close())
+	return archive.Close()
 }
 
 func addToTar(ctx context.Context, archive *tar.Writer, entry Entry) error {
@@ -92,7 +96,7 @@ func extractDumpFromTar(ctx context.Context, source, directory string) (string, 
 	}
 	defer file.Close()
 
-	contents, err := decompress(ctx, file, source)
+	contents, err := decompress(file, source)
 	if err != nil {
 		return "", err
 	}
@@ -122,18 +126,15 @@ func extractDumpFromTar(ctx context.Context, source, directory string) (string, 
 	return dumps.result()
 }
 
-func compress(ctx context.Context, w io.Writer, format Format) (io.WriteCloser, error) {
-	if format == Zstandard {
-		return newZstdWriter(ctx, w)
-	}
-
-	return gzip.NewWriter(w), nil
-}
-
-func decompress(ctx context.Context, r io.Reader, name string) (io.ReadCloser, error) {
+func decompress(r io.Reader, name string) (io.ReadCloser, error) {
 	switch {
 	case strings.HasSuffix(name, ".zst"):
-		return newZstdReader(ctx, r)
+		contents, err := zstd.NewReader(r)
+		if err != nil {
+			return nil, damaged(err)
+		}
+
+		return contents.IOReadCloser(), nil
 	case strings.HasSuffix(name, ".gz"):
 		contents, err := gzip.NewReader(r)
 		if err != nil {

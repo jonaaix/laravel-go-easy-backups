@@ -11,6 +11,7 @@ Fluent, flexible database and file backups for <a href="https://go.laravel.com">
 </p>
 
 <p align="center">
+  <a href="https://pkg.go.dev/github.com/jonaaix/laravel-go-easy-backups"><img src="https://img.shields.io/github/v/tag/jonaaix/laravel-go-easy-backups.svg?sort=semver&label=version&style=flat-square" alt="Latest Version"></a>
   <a href="https://github.com/jonaaix/laravel-go-easy-backups/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/jonaaix/laravel-go-easy-backups/tests.yml?branch=main&label=tests&style=flat-square" alt="GitHub Actions"></a>
   <a href="https://github.com/jonaaix/laravel-go-easy-backups/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/jonaaix/laravel-go-easy-backups.svg?style=flat-square" alt="License"></a>
 </p>
@@ -18,8 +19,6 @@ Fluent, flexible database and file backups for <a href="https://go.laravel.com">
 ---
 
 The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/laravel-easy-backups).
-
-> **There is no release yet.** Install the current state from `main`.
 
 - Backs up MariaDB, MySQL, PostgreSQL and SQLite databases, and files
 - Stores backups on a local disk, a remote disk, or both, and deletes old ones by age or number
@@ -32,7 +31,7 @@ The Go counterpart of [jonaaix/laravel-easy-backups](https://github.com/jonaaix/
 ## Installation
 
 ```shell
-go get github.com/jonaaix/laravel-go-easy-backups@main
+go get github.com/jonaaix/laravel-go-easy-backups
 ```
 
 The database's command-line programs have to be installed where the application runs:
@@ -43,8 +42,6 @@ The database's command-line programs have to be installed where the application 
 | `mysql://` | `mysqldump`, `mysql` |
 | `postgres://` | `pg_dump`, `psql` |
 | `sqlite:` | `sqlite3` |
-
-`zstd` is optional. With it, compressed backups are smaller `.tar.zst` files. Without it, they are `.tar.gz` files. A `.tar.zst` backup can only be restored where `zstd` is installed.
 
 On Alpine Linux, MariaDB's programs need the package `mariadb-connector-c` to log in to MySQL 8.
 
@@ -101,6 +98,8 @@ go run . easy-backups:db:create --local --compress --max-local-days=14
 | `--notify-mail-success=`, `--notify-mail-failure=` | Email addresses to notify, separated by commas |
 | `--dry-run` | Show what would happen without doing it |
 
+Compressed backups are `.tar.zst` files.
+
 Limits apply to every backup in the directory. Old backups are only deleted after the new one is stored.
 
 The same in code:
@@ -140,7 +139,7 @@ result, err := easybackups.Files().
 
 `IncludeStorage()` stands for `storage/app`, and `IncludeEnv()` for `.env`. Paths start at the application's directory. A file or directory that doesn't exist is an error. The package leaves its own backups out.
 
-File backups are unpacked by hand, with `tar` or any program that opens AES-encrypted zip files.
+File backups are unpacked by hand, with `tar` and `zstd`, or any program that opens AES-encrypted zip files.
 
 ### Encryption
 
@@ -291,8 +290,11 @@ Remote backups are stored in `{environment}/{path}/{driver}`, for example `produ
 
 Filenames, directories and options are the same, so `easy-backups:db:restore` finds existing backups. `.sql`, `.tar`, `.tar.gz`, `.tar.zst` and `.zip` backups can be restored. Encrypted `.zip` backups need the same password.
 
+The other way round, the PHP package restores backups of this one. It needs the program `zstd` for compressed backups.
+
 What is different:
 
+- Compressed backups are always `.tar.zst`, and no program is needed for them.
 - Settings come from the environment or from code instead of `config/easy-backups.php`.
 - The default connection has no name in Laravel for Go, so its driver takes that place in the filename.
 - Timestamps in filenames are in UTC.

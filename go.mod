@@ -2,7 +2,10 @@ module github.com/jonaaix/laravel-go-easy-backups
 
 go 1.27.3
 
-require go.laravel.com v0.7.0
+require (
+	github.com/klauspost/compress v1.21.0
+	go.laravel.com v0.7.0
+)
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
